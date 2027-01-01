@@ -1,0 +1,79 @@
+name: Build kernel
+
+on:
+  workflow_dispatch:
+    inputs:
+      bakasu_ref:
+        description: BakaSU branch, tag or commit
+        default: main
+      susfs_ref:
+        description: susfs4ksu ref (e.g. gki-android12-5.10). Empty = bundled, tested copy
+        default: ""
+      allow_susfs_hook_changes:
+        description: Build even if SuSFS kernel hooks changed (may bootloop)
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 3 * * 1"   # Mondays 03:17 UTC
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check whether BakaSU changed
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name="kernel-$(git ls-remote https://github.com/Baka-SU/BakaSU refs/heads/main | cut -c1-8)-$(git rev-parse --short=8 HEAD)"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          skip=false
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name" --jq '[.artifacts[] | select(.expired|not)] | length')
+            [ "$n" -gt 0 ] && skip=true
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
+      - name: Install tools
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bc bison flex libssl-dev libelf-dev cpio lz4 binutils-aarch64-linux-gnu
+
+      - name: Build
+        if: steps.check.outputs.skip != 'true'
+        env:
+          BAKASU_REF: ${{ inputs.bakasu_ref || 'main' }}
+          SUSFS_REF: ${{ inputs.susfs_ref }}
+          ALLOW_SUSFS_HOOK_CHANGES: ${{ inputs.allow_susfs_hook_changes }}
+        run: bash build.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.check.outputs.skip != 'true'
+        with:
+          # manual builds with custom refs get their own name so they don't hide scheduled ones
+          name: ${{ (github.event_name == 'schedule' || (inputs.bakasu_ref == 'main' && inputs.susfs_ref == '')) && steps.check.outputs.name || format('kernel-manual-{0}', github.run_number) }}
+          path: work/dist/
+          retention-days: 90
+
+  susfs-watch:
+    # Turns red (and GitHub emails you) when upstream SuSFS differs from the bundled copy.
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git clone -q --depth 1 -b gki-android12-5.10 https://gitlab.com/simonpunk/susfs4ksu.git /tmp/susfs
+          P=/tmp/susfs/kernel_patches
+          rc=0
+          for f in 50_add_susfs_in_gki-android12-5.10.patch fs/susfs.c include/linux/susfs.h include/linux/susfs_def.h; do
+            cmp -s "$P/$f" "susfs/upstream/$(basename "$f")" || { echo "::error::SuSFS changed: $f"; rc=1; }
+          done
+          exit $rc
