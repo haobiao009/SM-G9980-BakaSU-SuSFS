@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the BakaSU + SuSFS boot.img for SM-G9980 (G9980ZCU2AUDD).
+# Builds the BakaSU + SuSFS kernel for SM-G9980 (G9980ZCU2AUDD).
 #   BAKASU_REF  branch, tag or commit of Baka-SU/BakaSU        (default: main)
 #   SUSFS_REF   ref of simonpunk/susfs4ksu; empty = bundled copy
 #   ALLOW_SUSFS_HOOK_CHANGES=true  build even if upstream's kernel hooks changed
@@ -13,11 +13,12 @@ SUSFS_REF=${SUSFS_REF:-}
 ASSETS=${ASSETS:-https://github.com/${GITHUB_REPOSITORY:-haobiao009/SM-G9980-BakaSU-SuSFS}/releases/download/source}
 SOURCE_ZIP=G9980ZCU2AUDD.zip
 BOOT_LZ4=boot.img.lz4
+AK3_REF=41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1   # osm0sis/AnyKernel3
 CLANG_TGZ=linux-x86-refs_tags_android-11.0.0_r3-clang-r383902.tar.gz
 step() { echo; echo "=== $* ==="; }
 
 mkdir -p "$WORK" "$INPUTS" "$WORK/dist"
-rm -rf "$WORK/kernel" "$WORK/nest" "$WORK/bakasu" "$WORK/susfs"
+rm -rf "$WORK/kernel" "$WORK/nest" "$WORK/bakasu" "$WORK/susfs" "$WORK/ak3" "$WORK/dist"/*
 
 step "Inputs"
 for f in $SOURCE_ZIP $BOOT_LZ4 $CLANG_TGZ; do
@@ -92,6 +93,14 @@ cd "$WORK/dist"
 python3 -I "$REPO/tools/repack.py" "$WORK/stock-boot.img" "$WORK/kernel/out/arch/arm64/boot/Image" boot.img
 NAME="G9980_BakaSU-${BAKASU_SHA}_SuSFS-${SUSFS_VER}"
 tar -H ustar -cf "$NAME.tar" boot.img; rm boot.img
+
+# AnyKernel3 zip, for flashing from the BakaSU manager
+git clone -q https://github.com/osm0sis/AnyKernel3 "$WORK/ak3"
+git -C "$WORK/ak3" checkout -q "$AK3_REF"
+cp "$REPO/anykernel/anykernel.sh" "$WORK/ak3/anykernel.sh"
+cp "$WORK/kernel/out/arch/arm64/boot/Image" "$WORK/ak3/Image"
+(cd "$WORK/ak3" && zip -qr9 "$WORK/dist/$NAME-AnyKernel3.zip" META-INF tools anykernel.sh Image LICENSE)
+
 printf 'BakaSU %s\nSuSFS %s (%s)\n' "$BAKASU_SHA" "$SUSFS_VER" "${SUSFS_REF:-bundled}" > versions.txt
-sha256sum "$NAME.tar" >> versions.txt
+sha256sum "$NAME.tar" "$NAME-AnyKernel3.zip" >> versions.txt
 cat versions.txt
