@@ -5,8 +5,13 @@ Samsung Galaxy S21 Ultra (SM-G9980)
 For firmware **G9980ZCU2AUDD** only (kernel 5.4.61). Bootloader must be unlocked.
 
 ## Build
-Actions → **Build kernel** → **Run workflow**. Download the artifact, unzip it,
-and flash the `.tar` in Odin's AP slot.
+Actions → **Build kernel** → **Run workflow**. Download the artifact and unzip it once.
+
+## Flash
+Either file contains the same kernel:
+- **`…-AnyKernel3.zip`**: flash it from the BakaSU manager's AnyKernel3 option,
+  then reboot. Don't unzip it.
+- **`….tar`**: flash it in Odin's AP slot. Use this if the phone doesn't boot.
 
 | Input | Meaning |
 |---|---|

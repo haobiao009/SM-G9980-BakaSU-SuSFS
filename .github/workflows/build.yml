@@ -45,7 +45,7 @@ jobs:
         if: steps.check.outputs.skip != 'true'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q bc bison flex libssl-dev libelf-dev cpio lz4 binutils-aarch64-linux-gnu
+          sudo apt-get install -y -q bc bison flex libssl-dev libelf-dev cpio lz4 zip binutils-aarch64-linux-gnu
 
       - name: Build
         if: steps.check.outputs.skip != 'true'
